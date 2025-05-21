@@ -38,6 +38,24 @@ function getSearchResults({
   if (searchString.trim().length === 0) return [];
 
   const results = servicesAndBookmarks.flatMap((result) => {
+    // abbr-prefixed query expands the %s placeholder in the href
+    if (result.abbr && result.href?.includes("%s") && searchString.startsWith(`${result.abbr.toLowerCase()} `)) {
+      const query = searchString.substring(result.abbr.length + 1);
+      return [
+        {
+          ...result,
+          href: result.href.replace("%s", encodeURIComponent(query)),
+          name: `${result.name}: ${query}`,
+          priority: 3,
+        },
+      ];
+    }
+
+    // a bare abbr selects the entry directly
+    if (result.abbr && !result.href?.includes("%s") && result.abbr.toLowerCase() === searchString) {
+      return [{ ...result, priority: 3 }];
+    }
+
     const nameMatch = result.name.toLowerCase().includes(searchString);
     const descriptionMatch = searchDescriptions && result.description?.toLowerCase().includes(searchString);
 
@@ -45,9 +63,8 @@ function getSearchResults({
     return [{ ...result, ...(searchDescriptions && { priority: nameMatch ? 2 : +descriptionMatch }) }];
   });
 
-  if (searchDescriptions) {
-    results.sort((a, b) => b.priority - a.priority);
-  }
+  // abbr matches (priority 3) rank above name/description matches; stable sort keeps config order otherwise
+  results.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 
   if (searchProvider) {
     results.push({
